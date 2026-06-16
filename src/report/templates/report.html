@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PACS性能诊断报告 — {{ run_id }}</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif; background: #f5f7fa; color: #333; }
+  .container { max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
+  .header { background: linear-gradient(135deg, #1a5276, #2e86c1); color: #fff; border-radius: 10px; padding: 28px 32px; margin-bottom: 24px; }
+  .header h1 { font-size: 22px; font-weight: 600; margin-bottom: 8px; }
+  .header .meta { font-size: 13px; opacity: 0.85; }
+  .header .meta span { margin-right: 20px; }
+
+  .severity-badge { display: inline-block; padding: 3px 12px; border-radius: 20px; font-size: 13px; font-weight: 600; margin-top: 10px; }
+  .severity-high { background: #e74c3c; }
+  .severity-medium { background: #f39c12; }
+  .severity-low { background: #27ae60; }
+
+  .card { background: #fff; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); margin-bottom: 18px; overflow: hidden; }
+  .card h2 { font-size: 15px; font-weight: 600; padding: 14px 20px; border-bottom: 1px solid #eee; background: #f8f9fa; }
+  .card-body { padding: 18px 20px; }
+
+  .metric-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+  .metric-item { border: 1px solid #eee; border-radius: 6px; padding: 12px 14px; }
+  .metric-item .label { font-size: 12px; color: #888; margin-bottom: 5px; }
+  .metric-item .value { font-size: 20px; font-weight: 700; color: #2c3e50; }
+  .metric-item .delta { font-size: 12px; margin-top: 4px; }
+  .delta-ok { color: #27ae60; }
+  .delta-warn { color: #e67e22; }
+  .delta-crit { color: #e74c3c; }
+
+  .diag-box { border-radius: 8px; padding: 18px 22px; margin-bottom: 16px; }
+  .diag-high { background: #fdecea; border: 1px solid #e74c3c; }
+  .diag-medium { background: #fef9e7; border: 1px solid #f39c12; }
+  .diag-low { background: #eafaf1; border: 1px solid #27ae60; }
+  .diag-title { font-size: 15px; font-weight: 700; margin-bottom: 10px; }
+  .diag-cause { font-size: 14px; margin-bottom: 6px; }
+  .diag-prob { font-size: 28px; font-weight: 800; }
+  .prob-bar-wrap { background: #eee; border-radius: 6px; height: 8px; margin-top: 10px; overflow: hidden; }
+  .prob-bar { height: 8px; border-radius: 6px; background: #2e86c1; }
+
+  .steps-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .steps-table th { text-align: left; padding: 8px 12px; background: #f8f9fa; border-bottom: 2px solid #e0e0e0; font-size: 12px; color: #666; }
+  .steps-table td { padding: 8px 12px; border-bottom: 1px solid #f0f0f0; vertical-align: top; }
+  .steps-table tr:last-child td { border-bottom: none; }
+  .rank-num { font-weight: 700; color: #1a5276; }
+
+  .chart-placeholder { background: #f8f9fa; border: 1px dashed #ccc; border-radius: 6px; padding: 20px; text-align: center; color: #999; font-size: 13px; min-height: 120px; display: flex; align-items: center; justify-content: center; }
+  .chart-img { max-width: 100%; height: auto; border-radius: 4px; }
+
+  .footer { text-align: center; font-size: 11px; color: #aaa; margin-top: 24px; padding-bottom: 16px; }
+
+  @media print {
+    body { background: #fff; }
+    .container { max-width: 100%; padding: 0; }
+    .card { box-shadow: none; border: 1px solid #ddd; }
+    .header { background: #1a5276 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .prob-bar { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <div class="header">
+    <h1>PACS性能诊断报告</h1>
+    <div class="meta">
+      <span>Run ID: {{ run_id }}</span>
+      <span>主机名: {{ hostname }}</span>
+    </div>
+    {% if severity %}
+    <div class="severity-badge severity-{{ severity }}">
+      {% if severity == 'high' %}⚠️ 高风险 — 建议立即排查
+      {% elif severity == 'medium' %}🔎 中风险 — 建议关注
+      {% else %}✅ 低风险 — 正常运行
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Diagnosis Box -->
+  {% if diagnosis and diagnosis.probabilities %}
+  <div class="card">
+    <h2>🩺 三选一根因诊断</h2>
+    <div class="card-body">
+      {% set top = diagnosis.probabilities[0] %}
+      {% set sec = diagnosis.probabilities[1] if diagnosis.probabilities|length > 1 else none %}
+      {% set thr = diagnosis.probabilities[2] if diagnosis.probabilities|length > 2 else none %}
+      <div class="diag-box diag-{{ severity }}">
+        <div class="diag-title">最可能根因：{{ top.cause }}</div>
+        <div class="diag-cause">置信度</div>
+        <div class="diag-prob">{{ fmt_pct(top.prob) }}</div>
+        <div class="prob-bar-wrap"><div class="prob-bar" style="width: {{ fmt_pct(top.prob) }}"></div></div>
+      </div>
+      <table class="steps-table">
+        <thead>
+          <tr><th>排名</th><th>根因</th><th>置信度</th><th>偏离</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="rank-num">1</td><td>{{ top.cause }}</td><td>{{ fmt_pct(top.prob) }}</td><td>{{ top.deviation if top.deviation else 'N/A' }}</td></tr>
+          <tr><td class="rank-num">2</td><td>{{ sec.cause if sec else '—' }}</td><td>{{ fmt_pct(sec.prob if sec else 0) }}</td><td>{{ sec.deviation if sec else 'N/A' }}</td></tr>
+          <tr><td class="rank-num">3</td><td>{{ thr.cause if thr else '—' }}</td><td>{{ fmt_pct(thr.prob if thr else 0) }}</td><td>{{ thr.deviation if thr else 'N/A' }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Disk Metrics -->
+  <div class="card">
+    <h2>💾 磁盘IO指标</h2>
+    <div class="card-body">
+      <div class="metric-grid">
+        <div class="metric-item">
+          <div class="label">读取 IOPS</div>
+          <div class="value">{{ fmt_val(disk.read_iops) }}</div>
+          <div class="delta">{{ pct_diff(disk.read_iops, disk_base.read_iops) }} vs 基线</div>
+        </div>
+        <div class="metric-item">
+          <div class="label">写入 IOPS</div>
+          <div class="value">{{ fmt_val(disk.write_iops) }}</div>
+          <div class="delta">{{ pct_diff(disk.write_iops, disk_base.write_iops) }} vs 基线</div>
+        </div>
+        <div class="metric-item">
+          <div class="label">平均延迟 (ms)</div>
+          <div class="value">{{ fmt_val(disk.avg_latency_ms) }}</div>
+          <div class="delta">{{ pct_diff(disk.avg_latency_ms, disk_base.avg_latency_ms) }} vs 基线</div>
+        </div>
+        <div class="metric-item">
+          <div class="label">队列长度</div>
+          <div class="value">{{ fmt_val(disk.queue_length) }}</div>
+          <div class="delta">{{ pct_diff(disk.queue_length, disk_base.queue_length) }} vs 基线</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PostgreSQL Metrics -->
+  <div class="card">
+    <h2>🗄️ PostgreSQL 指标</h2>
+    <div class="card-body">
+      <div class="metric-grid">
+        <div class="metric-item">
+          <div class="label">缓存命中率</div>
+          <div class="value">{{ fmt_pct(pg.cache_hit_ratio) }}</div>
+          <div class="delta">{{ pct_diff(pg.cache_hit_ratio, pg_base.cache_hit_ratio) }} vs 基线</div>
+        </div>
+        <div class="metric-item">
+          <div class="label">并发等待队列</div>
+          <div class="value">{{ fmt_val(pg.concurrent_queue) }}</div>
+          <div class="delta">{{ pct_diff(pg.concurrent_queue, pg_base.concurrent_queue) }} vs 基线</div>
+        </div>
+        <div class="metric-item">
+          <div class="label">活动连接数</div>
+          <div class="value">{{ fmt_val(pg.active_connections) }}</div>
+          <div class="delta">{{ pct_diff(pg.active_connections, pg_base.active_connections) }} vs 基线</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- System Metrics -->
+  {% if sys_m %}
+  <div class="card">
+    <h2>🖥️ 系统指标</h2>
+    <div class="card-body">
+      <div class="metric-grid">
+        <div class="metric-item">
+          <div class="label">CPU 使用率</div>
+          <div class="value">{{ fmt_pct(sys_m.cpu_usage) }}</div>
+        </div>
+        <div class="metric-item">
+          <div class="label">内存使用率</div>
+          <div class="value">{{ fmt_pct(sys_m.memory_usage_percent) }}</div>
+        </div>
+        <div class="metric-item">
+          <div class="label">负载均值 (1/5/15min)</div>
+          <div class="value">{{ sys_m.load_average | join(', ') if sys_m.load_average else 'N/A' }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Charts -->
+  <div class="card">
+    <h2>📊 趋势图表</h2>
+    <div class="card-body">
+      <div class="chart-placeholder">
+        {% if iops_chart and iops_chart.startswith('<img') %}
+          {{ iops_chart | safe }}
+        {% else %}
+          图表数据将在完整运行时内嵌显示
+        {% endif %}
+      </div>
+      <div class="chart-placeholder" style="margin-top: 12px;">
+        {% if latency_chart and latency_chart.startswith('<img') %}
+          {{ latency_chart | safe }}
+        {% else %}
+          图表数据将在完整运行时内嵌显示
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Steps -->
+  {% if diagnosis and diagnosis.top_steps %}
+  <div class="card">
+    <h2>🔧 Top {{ diagnosis.top_steps|length }} 排查步骤</h2>
+    <div class="card-body">
+      <table class="steps-table">
+        <thead>
+          <tr><th>#</th><th>步骤</th><th>说明</th></tr>
+        </thead>
+        <tbody>
+          {% for step in diagnosis.top_steps %}
+          <tr>
+            <td class="rank-num">{{ loop.index }}</td>
+            <td>{{ step.action if step.action else step }}</td>
+            <td>{{ step.detail if step.detail else '' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="footer">
+    本报告由 PACS性能边缘诊断U盘工具 自动生成 · {{ run_id }} · 仅供内部排查使用
+  </div>
+</div>
+</body>
+</html>

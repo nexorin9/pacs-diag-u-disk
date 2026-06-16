@@ -1,0 +1,54 @@
+# PACS性能边缘诊断U盘工具 · 配置文件
+# 面向信息科工程师调参使用
+
+# === 采集配置 ===
+collection:
+  interval_seconds: 5        # 采集间隔（秒）
+  timeout_seconds: 30         # 数据库连接超时（秒）
+  retry_attempts: 3           # 失败重试次数
+
+# === 磁盘IOPS阈值 ===
+disk:
+  read_iops_warning: 800     # 读IOPS告警阈值
+  read_iops_critical: 400     # 读IOPS严重阈值
+  write_iops_warning: 600     # 写IOPS告警阈值
+  write_iops_critical: 300    # 写IOPS严重阈值
+  latency_avg_ms_warning: 20  # 平均延迟告警阈值（ms）
+  latency_avg_ms_critical: 50 # 平均延迟严重阈值（ms）
+  queue_length_warning: 16    # 队列长度告警阈值
+  queue_length_critical: 32   # 队列长度严重阈值
+
+# === PostgreSQL阈值 ===
+postgres:
+  cache_hit_ratio_warning: 0.85   # 缓存命中率告警阈值（<85%告警）
+  cache_hit_ratio_critical: 0.70  # 缓存命中率严重阈值（<70%严重）
+  concurrent_queue_warning: 10    # 并发等待队列告警阈值
+  concurrent_queue_critical: 25   # 并发等待队列严重阈值
+  active_connections_warning: 80   # 活动连接数告警阈值
+  active_connections_critical: 100 # 活动连接数严重阈值
+
+# === 系统阈值 ===
+system:
+  cpu_usage_percent_warning: 75   # CPU使用率告警阈值（%）
+  cpu_usage_percent_critical: 90  # CPU使用率严重阈值（%）
+  memory_usage_percent_warning: 80  # 内存使用率告警阈值（%）
+  memory_usage_percent_critical: 95 # 内存使用率严重阈值（%）
+
+# === 基线与存储 ===
+baseline:
+  db_path: "baseline.db"          # 基线库路径（SQLite）
+  init_window_days: 7            # 初始化基线窗口天数
+  min_samples_for_quantile: 50   # 计算分位数所需最小样本数
+
+# === 报告输出 ===
+report:
+  output_dir: "reports"          # 报告输出目录
+  template_path: "src/report/templates/report.html"
+  max_chart_size_kb: 100         # 图表最大大小（KB）
+  max_report_size_mb: 20         # 报告最大大小（MB）
+
+# === 日志配置 ===
+logging:
+  level: "INFO"                  # 日志级别：DEBUG/INFO/WARNING/ERROR
+  audit_dir: "logs"              # 审计日志目录
+  max_log_files: 10             # 保留最大日志文件数
